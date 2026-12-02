@@ -14,11 +14,15 @@ namespace Garden.Editor
         private const string DefaultOutput = "Build/WebGL";
         private const int WebWidth = 1280;
         private const int WebHeight = 720;
+        private const string UnresolvedSymbolsArgument = "-sERROR_ON_UNDEFINED_SYMBOLS=0";
 
         [MenuItem("Garden/Build WebGL")]
         public static void Build()
         {
             string output = ReadArgument("-buildOutput") ?? DefaultOutput;
+            // The face tracking package pulls in the App UI package, whose native syntax-highlighting
+            // functions are never called by this game. Let the linker leave them unresolved.
+            PlayerSettings.WebGL.emscriptenArgs = UnresolvedSymbolsArgument;
             PlayerSettings.productName = "OralQuest Garden 3D";
             PlayerSettings.defaultWebScreenWidth = WebWidth;
             PlayerSettings.defaultWebScreenHeight = WebHeight;

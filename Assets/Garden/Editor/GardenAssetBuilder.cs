@@ -289,12 +289,6 @@ namespace Garden.Editor
         private static GameObject GardenerPrefab()
         {
             var root = new GameObject("Gardener");
-            var controller = root.AddComponent<CharacterController>();
-            controller.height = 1.8f;
-            controller.radius = 0.35f;
-            controller.center = new Vector3(0f, 0.9f, 0f);
-            controller.stepOffset = 0.5f;
-            controller.slopeLimit = 55f;
             Material shirt = Mat("GardenerShirt", Hex("#7FB86A"));
             Material skin = Mat("GardenerSkin", Hex("#F0C9A0"));
             Material straw = Mat("GardenerHat", Hex("#EBCB78"));

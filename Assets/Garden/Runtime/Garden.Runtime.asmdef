@@ -3,6 +3,7 @@
     "rootNamespace": "Garden.Runtime",
     "references": [
         "Garden.Core",
+        "Garden.FaceInput",
         "UnityEngine.UI"
     ],
     "includePlatforms": [],

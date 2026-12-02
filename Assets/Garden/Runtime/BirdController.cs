@@ -28,6 +28,12 @@ namespace Garden.Runtime
         [SerializeField, Min(0f)] private float flapSpeed = 18f;
         [SerializeField, Range(0f, 90f)] private float flapAngle = 35f;
         [SerializeField, Min(0.1f)] private float arriveDistance = 1f;
+        [Header("Reaction to a completed repetition")]
+        [Tooltip("Seconds the bird flies to the gardener and hops happily.")]
+        [SerializeField, Min(0f)] private float reactSeconds = 2.5f;
+        [SerializeField, Min(0f)] private float reactBobHeight = 0.7f;
+        [SerializeField, Min(0f)] private float reactBobSpeed = 9f;
+        [SerializeField, Min(1f)] private float reactSpeedFactor = 1.5f;
 
         private BirdStateMachine brain;
         private Transform player;
@@ -36,6 +42,7 @@ namespace Garden.Runtime
         private Vector3 wanderTarget;
         private float halfWidth;
         private float halfDepth;
+        private float reactTimer;
 
         public BirdState State => brain != null ? brain.State : BirdState.Idle;
 
@@ -56,6 +63,9 @@ namespace Garden.Runtime
             brain = new BirdStateMachine(settings);
             brain.StateChanged += OnStateChanged;
         }
+
+        /// <summary>Called when the player completes a repetition: the bird flies over and bobs happily.</summary>
+        public void React() => reactTimer = reactSeconds;
 
         private void OnDisable()
         {
@@ -84,11 +94,20 @@ namespace Garden.Runtime
                     flying = true;
                     break;
             }
-            Move(goal, speed, flying);
+            float bob = 0f;
+            if (reactTimer > 0f)
+            {
+                reactTimer -= Time.deltaTime;
+                goal = player.position - player.forward * followBehind + player.right * followSide;
+                speed = followSpeed * reactSpeedFactor;
+                flying = true;
+                bob = Mathf.Abs(Mathf.Sin(Time.time * reactBobSpeed)) * reactBobHeight;
+            }
+            Move(goal, speed, flying, bob);
             Flap(flying);
         }
 
-        private void Move(Vector3 goal, float speed, bool flying)
+        private void Move(Vector3 goal, float speed, bool flying, float bob)
         {
             Vector3 position = transform.position;
             Vector3 toGoal = new Vector3(goal.x - position.x, 0f, goal.z - position.z);
@@ -99,7 +118,7 @@ namespace Garden.Runtime
                 Quaternion look = Quaternion.LookRotation(toGoal.normalized, Vector3.up);
                 transform.rotation = Quaternion.Slerp(transform.rotation, look, 1f - Mathf.Exp(-turnSharpness * Time.deltaTime));
             }
-            float targetY = TerrainSpace.GroundY(terrain, position.x, position.z) + (flying ? flyHeight : perchHeight);
+            float targetY = TerrainSpace.GroundY(terrain, position.x, position.z) + (flying ? flyHeight : perchHeight) + bob;
             position.y = Mathf.Lerp(position.y, targetY, 1f - Mathf.Exp(-heightSharpness * Time.deltaTime));
             transform.position = position;
         }

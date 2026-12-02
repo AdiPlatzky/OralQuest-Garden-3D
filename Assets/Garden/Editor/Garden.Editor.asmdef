@@ -4,6 +4,8 @@
     "references": [
         "Garden.Core",
         "Garden.Runtime",
+        "Garden.FaceInput",
+        "Unity.InferenceEngine",
         "UnityEngine.UI"
     ],
     "includePlatforms": [

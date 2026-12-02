@@ -1,4 +1,5 @@
 using Garden.Runtime;
+using Unity.InferenceEngine;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -38,8 +39,19 @@ namespace Garden.Editor
             GameObject gardener = (GameObject)PrefabUtility.InstantiatePrefab(GardenAssetBuilder.Gardener);
             GameObject bird = (GameObject)PrefabUtility.InstantiatePrefab(GardenAssetBuilder.Bird);
             var follow = camera.GetComponent<FollowCamera>();
-            Set(gardener.AddComponent<PlayerMotor>(), "followCamera", follow);
+            var walker = gardener.AddComponent<GardenerWalker>();
+            Set(walker, "followCamera", follow);
             Set(follow, "target", gardener.transform);
+
+            OralMovementDetector oralDetector = CreateFaceTracking();
+            var journeyObject = new GameObject("Exercise Journey");
+            var chime = journeyObject.AddComponent<ChimePlayer>();
+            var journey = journeyObject.AddComponent<ExerciseJourney>();
+            Set(journey, "detector", oralDetector);
+            Set(journey, "walker", walker);
+            Set(journey, "bird", bird.GetComponent<BirdController>());
+            Set(journey, "chime", chime);
+            Set(journey, "hud", hud);
 
             var bootstrapObject = new GameObject("Garden Bootstrap");
             var bootstrap = bootstrapObject.AddComponent<GardenBootstrap>();
@@ -52,7 +64,8 @@ namespace Garden.Editor
             so.FindProperty("terrainMaterial").objectReferenceValue = GardenAssetBuilder.TerrainMaterial;
             so.FindProperty("gatePrefab").objectReferenceValue = GardenAssetBuilder.Gate;
             so.FindProperty("bedPrefab").objectReferenceValue = GardenAssetBuilder.Bed;
-            so.FindProperty("player").objectReferenceValue = gardener.GetComponent<PlayerMotor>();
+            so.FindProperty("walker").objectReferenceValue = walker;
+            so.FindProperty("journey").objectReferenceValue = journey;
             so.FindProperty("followCamera").objectReferenceValue = follow;
             so.FindProperty("bird").objectReferenceValue = bird.GetComponent<BirdController>();
             so.FindProperty("hud").objectReferenceValue = hud;
@@ -62,6 +75,25 @@ namespace Garden.Editor
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
             AssetDatabase.SaveAssets();
             Debug.Log("Garden scene built: " + ScenePath);
+        }
+
+        /// <summary>The camera and the face tracking, wired exactly like in OralQuest. The preview and the debug panel are off.</summary>
+        private static OralMovementDetector CreateFaceTracking()
+        {
+            const string models = "Assets/Garden/Models/FaceTracking/";
+            var go = new GameObject("Face Tracking");
+            var camera = go.AddComponent<DeviceCameraController>();
+            SetBool(camera, "showPreview", false);
+            var detector = go.AddComponent<FaceLandmarkDetector>();
+            Set(detector, "cameraSource", camera);
+            Set(detector, "faceDetector", AssetDatabase.LoadAssetAtPath<ModelAsset>(models + "face_detector.onnx"));
+            Set(detector, "faceLandmarks", AssetDatabase.LoadAssetAtPath<ModelAsset>(models + "face_landmarks_detector.onnx"));
+            Set(detector, "faceBlendshape", AssetDatabase.LoadAssetAtPath<ModelAsset>(models + "face_blendshape.onnx"));
+            Set(detector, "anchorsCsv", AssetDatabase.LoadAssetAtPath<TextAsset>(models + "anchors.csv"));
+            SetBool(detector, "showMetrics", false);
+            var oral = go.AddComponent<OralMovementDetector>();
+            Set(oral, "detector", detector);
+            return oral;
         }
 
         private static void ConfigureAtmosphere()
@@ -135,9 +167,24 @@ namespace Garden.Editor
             Place(seed.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(34f, 30f), new Vector2(700f, 70f));
 
             Image hintPanel = MakePanel(canvasObject.transform, "HintPanel", new Color(0.08f, 0.18f, 0.1f, 0.5f));
-            Place(hintPanel.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -22f), new Vector2(1500f, 150f));
-            Text hint = MakeText(hintPanel.transform, "Hint", font, 42, TextAnchor.MiddleCenter, Color.white);
-            Stretch(hint.rectTransform, 20f);
+            Place(hintPanel.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -22f), new Vector2(1600f, 130f));
+            Text hint = MakeText(hintPanel.transform, "Hint", font, 36, TextAnchor.MiddleCenter, Color.white);
+            Stretch(hint.rectTransform, 16f);
+
+            Text progress = MakeText(canvasObject.transform, "Progress", font, 80, TextAnchor.MiddleCenter, GardenAssetBuilder.Hex("#FFE27A"));
+            Place(progress.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -170f), new Vector2(700f, 100f));
+
+            Text prompt = MakeText(canvasObject.transform, "Prompt", font, 68, TextAnchor.MiddleCenter, Color.white);
+            Place(prompt.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 200f), new Vector2(1500f, 110f));
+
+            Image doneImage = MakePanel(canvasObject.transform, "DoneButton", GardenAssetBuilder.Hex("#E8A33D"));
+            Place(doneImage.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 40f), new Vector2(560f, 140f));
+            doneImage.raycastTarget = true;
+            var doneButton = doneImage.gameObject.AddComponent<Button>();
+            doneButton.targetGraphic = doneImage;
+            doneButton.navigation = new Navigation { mode = Navigation.Mode.None };
+            Text doneLabel = MakeText(doneImage.transform, "Label", font, 84, TextAnchor.MiddleCenter, Color.white);
+            Stretch(doneLabel.rectTransform, 10f);
 
             Image messagePanel = MakePanel(canvasObject.transform, "MessagePanel", new Color(0.14f, 0.32f, 0.18f, 0.92f));
             Place(messagePanel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1200f, 400f));
@@ -145,11 +192,12 @@ namespace Garden.Editor
             Stretch(message.rectTransform, 30f);
 
             Image buttonImage = MakePanel(canvasObject.transform, "NewGardenButton", GardenAssetBuilder.Hex("#4E9A57"));
-            Place(buttonImage.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-34f, 30f), new Vector2(420f, 120f));
+            Place(buttonImage.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-34f, 30f), new Vector2(380f, 100f));
             buttonImage.raycastTarget = true;
             var button = buttonImage.gameObject.AddComponent<Button>();
             button.targetGraphic = buttonImage;
-            Text label = MakeText(buttonImage.transform, "Label", font, 52, TextAnchor.MiddleCenter, Color.white);
+            button.navigation = new Navigation { mode = Navigation.Mode.None };
+            Text label = MakeText(buttonImage.transform, "Label", font, 46, TextAnchor.MiddleCenter, Color.white);
             Stretch(label.rectTransform, 10f);
 
             var hud = canvasObject.AddComponent<GardenHud>();
@@ -160,6 +208,10 @@ namespace Garden.Editor
             so.FindProperty("messagePanel").objectReferenceValue = messagePanel.gameObject;
             so.FindProperty("newGardenButton").objectReferenceValue = button;
             so.FindProperty("newGardenLabel").objectReferenceValue = label;
+            so.FindProperty("progressText").objectReferenceValue = progress;
+            so.FindProperty("promptText").objectReferenceValue = prompt;
+            so.FindProperty("doneButton").objectReferenceValue = doneButton;
+            so.FindProperty("doneLabel").objectReferenceValue = doneLabel;
             so.ApplyModifiedPropertiesWithoutUndo();
             return hud;
         }
@@ -214,6 +266,13 @@ namespace Garden.Editor
         {
             var so = new SerializedObject(target);
             so.FindProperty(field).objectReferenceValue = value;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void SetBool(Object target, string field, bool value)
+        {
+            var so = new SerializedObject(target);
+            so.FindProperty(field).boolValue = value;
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 

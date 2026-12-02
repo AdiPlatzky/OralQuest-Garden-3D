@@ -37,8 +37,13 @@ namespace Garden.Runtime
         [SerializeField] private GameObject gatePrefab;
         [SerializeField] private GameObject bedPrefab;
 
+        [Header("Journey")]
+        [Tooltip("Exercise repetitions needed to walk from the gate to the flower bed.")]
+        [SerializeField, Min(1)] private int repetitionsToReachBed = 8;
+
         [Header("Scene objects")]
-        [SerializeField] private PlayerMotor player;
+        [SerializeField] private GardenerWalker walker;
+        [SerializeField] private ExerciseJourney journey;
         [SerializeField] private FollowCamera followCamera;
         [SerializeField] private BirdController bird;
         [SerializeField] private GardenHud hud;
@@ -46,7 +51,6 @@ namespace Garden.Runtime
         [Header("Placement (meters)")]
         [Tooltip("How far the bird starts from the gate, along the path.")]
         [SerializeField] private float birdStartAhead = 6f;
-        [SerializeField, Min(0f)] private float spawnLift = 0.3f;
         [Tooltip("Props keep this many extra cells away from the gate and the bed, on top of the pad radius.")]
         [SerializeField, Min(0f)] private float exclusionPadding = 3f;
 
@@ -138,23 +142,25 @@ namespace Garden.Runtime
             if (Application.isPlaying)
                 StaticBatchingUtility.Combine(propRoot.gameObject);
 
-            // 6. Gate, flower bed, player and bird.
+            // 6. Gate, flower bed, the exercise journey, the bird.
             Vector3 gate = TerrainSpace.CellToWorld(CurrentTerrain, resolution, gateCell);
             Vector3 bed = TerrainSpace.CellToWorld(CurrentTerrain, resolution, bedCell);
-            Vector3 along = new Vector3(bed.x - gate.x, 0f, bed.z - gate.z).normalized;
-            float yaw = Mathf.Atan2(along.x, along.z) * Mathf.Rad2Deg;
+            var route = new RoutePath(ToGroundPoints(path, resolution));
+            route.Evaluate(0f, out _, out Vector2 firstDirection);
+            float yaw = Mathf.Atan2(firstDirection.x, firstDirection.y) * Mathf.Rad2Deg;
             Instantiate(gatePrefab, gate, Quaternion.Euler(0f, yaw, 0f), worldRoot);
             GameObject bedObject = Instantiate(bedPrefab, bed, Quaternion.identity, worldRoot);
             goalBed = bedObject.GetComponent<GoalBed>();
 
-            player.TeleportTo(gate + along * 2f + Vector3.up * spawnLift, yaw);
-            followCamera.SetTarget(player.transform);
+            journey.Begin(route, repetitionsToReachBed, CurrentTerrain);
+            followCamera.SetTarget(walker.transform);
             followCamera.Snap(yaw);
-            bird.Setup(CurrentTerrain, player.transform, gate + along * birdStartAhead);
+            route.Evaluate(birdStartAhead, out Vector2 birdSpot, out _);
+            bird.Setup(CurrentTerrain, walker.transform, new Vector3(birdSpot.x, 0f, birdSpot.y));
 
             if (goalBed != null)
             {
-                goalBed.Watch(player.transform);
+                goalBed.Watch(walker.transform);
                 goalBed.Reached += OnGoalReached;
             }
             if (hud != null)
@@ -168,6 +174,18 @@ namespace Garden.Runtime
         {
             if (hud != null)
                 hud.ShowGoalMessage();
+        }
+
+        /// <summary>The path as points on the ground (world x and z), in meters.</summary>
+        private List<Vector2> ToGroundPoints(IReadOnlyList<Vector2> cells, int resolution)
+        {
+            var points = new List<Vector2>(cells.Count);
+            foreach (Vector2 cell in cells)
+            {
+                Vector3 world = TerrainSpace.CellToWorld(CurrentTerrain, resolution, cell);
+                points.Add(new Vector2(world.x, world.z));
+            }
+            return points;
         }
 
         private int RandomSeed() => Random.Range(minRandomSeed, maxRandomSeed);
