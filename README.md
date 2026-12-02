@@ -10,7 +10,7 @@
 
 | מה | קישור |
 |---|---|
-| המשחק ב־itch.io (לשחק בדפדפן) | ITCH_LINK_HERE |
+| המשחק ב־itch.io (לשחק בדפדפן) | https://gameplay-withadi.itch.io/oralquest-garden-3d |
 | המשחק האמיתי (OralQuest, דו־ממדי) | [Game_Development / Week-05](https://github.com/AdiPlatzky/Game_Development/tree/main/Week-05) |
 
 ## למה תלת־ממד?
